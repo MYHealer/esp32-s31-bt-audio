@@ -11,6 +11,11 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 # IDF 6.2 + GCC 16 treats Bluedroid strncpy as -Werror=stringop-truncation.
 idf_build_set_property(COMPILE_OPTIONS "-Wno-error=stringop-truncation" APPEND)
 
+option(S31_TEST_WITHOUT_MIHC "Build the test firmware without the separate MIHC decoder" OFF)
+if(S31_TEST_WITHOUT_MIHC)
+    idf_build_set_property(COMPILE_DEFINITIONS "S31_TEST_WITHOUT_MIHC=1" APPEND)
+endif()
+
 # Windows CreateProcess() caps a single command line at 32767 chars. This tree
 # lives under a doubly-nested unzip path (.../ESP32-S31-A2DP-Codecs-main/
 # ESP32-S31-A2DP-Codecs-main/esp-idf-v6.1-codecs/), so every -I flag carries a

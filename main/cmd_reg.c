@@ -32,8 +32,10 @@
 #include "esp_board_manager_defs.h"
 #include "dev_audio_codec.h"
 #include "cmd_reg.h"
+#ifndef S31_TEST_WITHOUT_MIHC
 #include "mihc_ota_payloads.h"
 #include "mihc_one_live.h"
+#endif
 #include "esp_board_manager.h"
 #include <math.h>
 #include "esp_codec_dev.h"
@@ -897,7 +899,8 @@ void cli_register_bt(void)
 }
 
 
-/* --- MIHC serial backdoor: decode quality + heap + stack watermarks --- */
+#ifndef S31_TEST_WITHOUT_MIHC
+/* MIHC decoder diagnostics. */
 extern volatile int32_t g_mihc_tap_ready, g_mihc_tap_peak, g_mihc_tap_nz;
 extern volatile int32_t g_mihc_tap_ac1_q15, g_mihc_tap_zcr_q15, g_mihc_tap_frames;
 extern volatile int16_t g_mihc_tap_pcm[32];
@@ -1314,6 +1317,8 @@ static int cmd_mihc_one(int argc, char **argv)
     return 0;
 }
 
+#endif
+
 static int restart(int argc, char **argv)
 {
     printf("Restarting\n");
@@ -1398,6 +1403,7 @@ void cli_register_sys()
             .hint = NULL,
             .func = &tasks_info,
         },
+#ifndef S31_TEST_WITHOUT_MIHC
         {
             .command = "mihc_diag",
             .help = "MIHC decode quality + heap + stack watermarks",
@@ -1458,18 +1464,22 @@ void cli_register_sys()
             .hint = NULL,
             .func = &cmd_mihc_sine,
         },
+#endif
         {
             .command = "log_level",
             .help = "Set runtime log level for a tag or *",
             .hint = "<tag|*> <level>",
             .func = &log_level,
         },
+#ifndef S31_TEST_WITHOUT_MIHC
         {
             .command = "mihc_stream",
             .help = "Stream new live OTA payloads to UART0 as binary FEC frames",
             .hint = NULL,
             .func = &cmd_mihc_stream,
-        }};
+        },
+#endif
+    };
 
     for (int i = 0; i < sizeof(cmds) / sizeof(esp_console_cmd_t); i++) {
         ESP_ERROR_CHECK(esp_console_cmd_register(&cmds[i]));
@@ -1483,7 +1493,9 @@ void cli_init()
     repl_config.prompt = "BTAudio >";
     /* mihc_one / mihc_selfplay call into mihc_celt_decode_with_ec, whose local
      * buffers (freq_buf 7.5KB + X + band tables) blow the 4KB default REPL stack. */
+#ifndef S31_TEST_WITHOUT_MIHC
     repl_config.task_stack_size = 32768;
+#endif
 #if CONFIG_ESP_CONSOLE_UART
     esp_console_dev_uart_config_t uart_config = ESP_CONSOLE_DEV_UART_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_console_new_repl_uart(&uart_config, &repl_config, &repl));

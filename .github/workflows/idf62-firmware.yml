@@ -1,0 +1,95 @@
+name: ESP32-S31 IDF 6.2 test firmware
+
+on:
+  push:
+    branches: [test/idf-6.2]
+  workflow_dispatch:
+    inputs:
+      without_mihc:
+        description: Build without the separate MIHC CELT decoder
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s31-firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      IDF_TARGET: esp32s31
+      S31_WITHOUT_MIHC: ${{ inputs.without_mihc && 'ON' || 'OFF' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: espressif/esp-idf
+          ref: 6b6da3bcfd20af7c58b3285aa05753072ff02615
+          path: idf62
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MYHealer/ESP32-S31-A2DP-Codecs
+          ref: f0484277fb9ef97384921cc46a95e985819f651b
+          path: codec-sdk
+          sparse-checkout: esp-idf-v6.1-codecs/components/bt/host/bluedroid
+          persist-credentials: false
+      - name: Install ESP32-S31 tools
+        run: |
+          idf62/install.sh esp32s31
+          source idf62/export.sh
+          python -m pip install esp-bmgr-assist
+      - name: Overlay the A2DP codec host
+        run: |
+          python3 .github/scripts/overlay-codecs.py idf62 codec-sdk/esp-idf-v6.1-codecs
+      - name: Generate board configuration
+        run: |
+          source idf62/export.sh
+          idf.py --version
+          idf.py --preview --list-targets | grep -w esp32s31
+          sed -i '/^  espressif\/esp_codec_dev:/{n;s/version: "\*"/version: "==2.0.0-beta5"/;}' main/idf_component.yml
+          export SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32s31.classic;.github/sdkconfig.idf62"
+          idf.py --preview bmgr -b s31_es8389
+          idf.py --preview -D "S31_TEST_WITHOUT_MIHC=$S31_WITHOUT_MIHC" reconfigure
+      - name: Apply the ES8389 slot-width fix and build
+        run: |
+          source idf62/export.sh
+          git -C managed_components apply --check "$GITHUB_WORKSPACE/fork_patches/esp_codec_dev__slot32.patch"
+          git -C managed_components apply "$GITHUB_WORKSPACE/fork_patches/esp_codec_dev__slot32.patch"
+          cmake --build build
+      - name: Collect firmware and flash parameters
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import shutil
+
+          build = Path("build")
+          out = Path("firmware")
+          manifest = json.loads((build / "flasher_args.json").read_text())
+          for address, name in manifest["flash_files"].items():
+              binary = build / name
+              if not binary.is_file() or binary.stat().st_size == 0:
+                  raise SystemExit(f"Missing binary for {address}: {name}")
+              dest = out / name
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(binary, dest)
+              print(f"{address} {name} ({binary.stat().st_size} bytes)")
+          for name in ("flash_args", "flasher_args.json"):
+              shutil.copyfile(build / name, out / name)
+          PY
+          cat firmware/flash_args
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esp32s31-idf62-test-firmware
+          path: firmware/
+          if-no-files-found: error
+          retention-days: 14

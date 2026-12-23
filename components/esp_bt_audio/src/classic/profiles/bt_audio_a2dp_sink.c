@@ -38,8 +38,10 @@ esp_err_t esp_board_manager_get_device_handle(const char *name, void **out);
 extern uint32_t a2dp_ldac_current_sample_rate;
 extern uint32_t a2dp_lhdcv5_current_sample_rate;
 extern uint8_t  a2dp_lhdcv5_current_bit_depth;
+#ifndef S31_TEST_WITHOUT_MIHC
 extern uint8_t  a2dp_mihc_current_bit_depth;
 extern uint32_t a2dp_mihc_current_sample_rate;
+#endif
 
 #include "esp_bt_audio_defs.h"
 #include "bt_audio_classic_stream.h"
@@ -413,6 +415,7 @@ static inline esp_err_t a2dp_sink_register_lc3plus_sep(uint8_t seid)
     return a2dp_sink_register_vendor_sep(seid, 0x000008A9, 0x0001);
 }
 
+#ifndef S31_TEST_WITHOUT_MIHC
 /* MIHC: Xiaomi vendor_id=0x038F, codec_id=0x4D31 ("M1").
  * Recovered from the official Redmi Buds 8 Pro firmware (1.2.3.6) codec
  * descriptor table; the same table reproduces the public LHDC V5 (0x053A /
@@ -421,6 +424,7 @@ static inline esp_err_t a2dp_sink_register_mihc_sep(uint8_t seid)
 {
     return a2dp_sink_register_vendor_sep(seid, 0x0000038F, 0x4D31);
 }
+#endif
 
 static bool a2dp_sink_prepare_stream_codec_cfg(bt_audio_classic_stream_t *stream)
 {
@@ -763,10 +767,12 @@ static void bt_a2d_event_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *p_para
                         a2dp_sink->a2d_codec.sample_rate = a2dp_lhdcv5_current_sample_rate;
                         a2dp_sink->a2d_codec.bits = a2dp_lhdcv5_current_bit_depth;
                     }
+#ifndef S31_TEST_WITHOUT_MIHC
                     if (a2dp_mihc_current_sample_rate > 0) {
                         a2dp_sink->a2d_codec.sample_rate = a2dp_mihc_current_sample_rate;
                         a2dp_sink->a2d_codec.bits = a2dp_mihc_current_bit_depth;
                     }
+#endif
                     ESP_LOGI(TAG, "Vendor codec rate updated: %luHz %dbit",
                              (unsigned long)a2dp_sink->a2d_codec.sample_rate, a2dp_sink->a2d_codec.bits);
                 }
@@ -941,10 +947,12 @@ esp_err_t bt_audio_a2dp_sink_init()
         ESP_LOGE(TAG, "Failed to register A2DP LC3plus SEP: %s", esp_err_to_name(sep_ret));
     }
 
+#ifndef S31_TEST_WITHOUT_MIHC
     sep_ret = a2dp_sink_register_mihc_sep(seid++);
     if (sep_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to register A2DP MIHC SEP: %s", esp_err_to_name(sep_ret));
     }
+#endif
 
     ESP_LOGI(TAG, "A2DP sink: initialized with %d SEPs", seid);
 
